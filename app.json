@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "LinguaKids",
+    "slug": "linguakids",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#FF6B9D"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#FF6B9D"
+      },
+      "package": "com.linguakids.app"
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}
