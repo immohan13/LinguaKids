@@ -1,10 +1,11 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, TextInput,
   SafeAreaView, ScrollView, Dimensions, ActivityIndicator,
-  KeyboardAvoidingView, Platform,
+  KeyboardAvoidingView, Platform, Animated,
 } from 'react-native';
 import { speak } from '../utils/speech';
+import { isAvailable as isVoiceAvailable, startListening, stopListening } from '../utils/speechRecognition';
 import { useAppContext } from '../context/AppContext';
 import { translateText, getSpeechCode } from '../utils/helpers';
 import { LANGUAGES } from '../data/categories';
@@ -22,6 +23,61 @@ export default function TranslateScreen() {
   const [showFromPicker, setShowFromPicker] = useState(false);
   const [showToPicker, setShowToPicker] = useState(false);
   const [history, setHistory] = useState([]);
+  const [isListening, setIsListening] = useState(false);
+  const [interimText, setInterimText] = useState('');
+  const micPulse = useRef(new Animated.Value(1)).current;
+  const voiceAvailable = isVoiceAvailable();
+
+  // Pulsing animation while recording
+  useEffect(() => {
+    if (isListening) {
+      const pulse = Animated.loop(
+        Animated.sequence([
+          Animated.timing(micPulse, { toValue: 1.3, duration: 600, useNativeDriver: true }),
+          Animated.timing(micPulse, { toValue: 1, duration: 600, useNativeDriver: true }),
+        ])
+      );
+      pulse.start();
+      return () => pulse.stop();
+    } else {
+      micPulse.setValue(1);
+    }
+  }, [isListening]);
+
+  const handleVoiceInput = () => {
+    if (isListening) {
+      stopListening();
+      setIsListening(false);
+      setInterimText('');
+      return;
+    }
+
+    const lang = allLanguages.find(l => l.id === fromLang);
+    const speechCode = lang?.speechCode || getSpeechCode(fromLang);
+
+    setIsListening(true);
+    setInterimText('');
+
+    startListening({
+      language: speechCode,
+      onResult: ({ transcript, isFinal }) => {
+        if (isFinal) {
+          setInputText(prev => (prev ? prev + ' ' : '') + transcript);
+          setInterimText('');
+        } else {
+          setInterimText(transcript);
+        }
+      },
+      onError: (err) => {
+        setIsListening(false);
+        setInterimText('');
+      },
+      onEnd: () => {
+        setIsListening(false);
+        setInterimText('');
+      },
+    });
+  };
 
   const allLanguages = [
     { id: 'english', name: 'English', flag: '🇺🇸', speechCode: 'en-US' },
@@ -123,12 +179,25 @@ export default function TranslateScreen() {
               style={styles.textInput}
               value={inputText}
               onChangeText={setInputText}
-              placeholder="Type something to translate..."
+              placeholder="Type or tap 🎤 to speak..."
               placeholderTextColor="#888"
               multiline
               maxLength={500}
             />
+            {interimText !== '' && (
+              <Text style={styles.interimText}>🎤 {interimText}</Text>
+            )}
             <View style={styles.inputActions}>
+              {voiceAvailable && (
+                <Animated.View style={{ transform: [{ scale: isListening ? micPulse : 1 }] }}>
+                  <TouchableOpacity
+                    style={[styles.actionBtn, isListening && styles.micActiveBtn]}
+                    onPress={handleVoiceInput}
+                  >
+                    <Text style={styles.actionBtnText}>{isListening ? '⏹️' : '🎤'}</Text>
+                  </TouchableOpacity>
+                </Animated.View>
+              )}
               {inputText.length > 0 && (
                 <TouchableOpacity
                   style={styles.actionBtn}
@@ -139,12 +208,22 @@ export default function TranslateScreen() {
               )}
               <TouchableOpacity
                 style={styles.actionBtn}
-                onPress={() => { setInputText(''); setTranslatedText(''); }}
+                onPress={() => { setInputText(''); setTranslatedText(''); setInterimText(''); }}
               >
                 <Text style={styles.actionBtnText}>✕</Text>
               </TouchableOpacity>
             </View>
           </View>
+
+          {/* Listening indicator */}
+          {isListening && (
+            <View style={styles.listeningBanner}>
+              <Text style={styles.listeningText}>🎤 Listening... Speak now!</Text>
+              <TouchableOpacity onPress={handleVoiceInput}>
+                <Text style={styles.listeningStop}>Stop</Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
           {/* Translate button */}
           <TouchableOpacity
@@ -268,7 +347,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0f0f0', width: 36, height: 36, borderRadius: 18,
     justifyContent: 'center', alignItems: 'center',
   },
+  micActiveBtn: { backgroundColor: '#FF6B9D' },
   actionBtnText: { fontSize: 16 },
+  interimText: {
+    fontSize: 14, color: '#999', fontStyle: 'italic', marginTop: 4, paddingHorizontal: 2,
+  },
+  listeningBanner: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,107,157,0.15)', paddingVertical: 10, paddingHorizontal: 16,
+    borderRadius: 12, marginBottom: 12, gap: 12,
+  },
+  listeningText: { color: '#FF6B9D', fontWeight: '700', fontSize: 15 },
+  listeningStop: { color: '#fff', fontWeight: '800', backgroundColor: '#FF6B9D', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 10, overflow: 'hidden' },
 
   translateBtn: {
     backgroundColor: '#4ECDC4', paddingVertical: 16, borderRadius: 16,
