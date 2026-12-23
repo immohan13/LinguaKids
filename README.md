@@ -35,3 +35,7 @@ Scan the QR code with Expo Go on your Android phone to run the app!
 ```bash
 npx eas build --platform android
 ```
+
+## License
+
+Licensed under the [MIT License](LICENSE).
